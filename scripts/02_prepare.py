@@ -29,6 +29,63 @@ HOURLY_COLUMNS = [
     'data_source',
 ]
 
+def _read_hourly_day(date_str):
+    """Read and combine 24 hourly .dat files for a date into one DataFrame."""
+    import pandas as pd
+
+    raw_dir = DATA_DIR / "raw" / date_str
+    yyyymmdd = date_str.replace("-", "")
+    dfs = []
+    for hh in range(24):
+        fpath = raw_dir / f"HourlyData_{yyyymmdd}{hh:02d}.dat"
+        df = pd.read_csv(
+            fpath,
+            sep="|",
+            header=None,
+            names=HOURLY_COLUMNS,
+            dtype=str,
+            encoding="latin-1",
+        )
+        dfs.append(df)
+
+    out = pd.concat(dfs, ignore_index=True)
+
+    # Light typing (helps Parquet/BigQuery)
+    out["value"] = pd.to_numeric(out["value"], errors="coerce")
+    out["gmt_offset"] = pd.to_numeric(out["gmt_offset"], errors="coerce")
+    return out
+
+
+def _latest_raw_date_dir():
+    """Pick the most recent date folder under data/raw/."""
+    raw_root = DATA_DIR / "raw"
+    date_dirs = [p for p in raw_root.iterdir() if p.is_dir()]
+    if not date_dirs:
+        raise RuntimeError("No raw date folders found under data/raw/. Run 01_extract.py first.")
+    # YYYY-MM-DD sorts correctly as string
+    return sorted(date_dirs, key=lambda p: p.name)[-1]
+
+
+def _read_sites_dedup():
+    """Read Monitoring_Site_Locations_V2.dat from most recent date and deduplicate by AQSID."""
+    import pandas as pd
+
+    latest_dir = _latest_raw_date_dir()
+    fpath = latest_dir / "Monitoring_Site_Locations_V2.dat"
+    df = pd.read_csv(fpath, sep="|", dtype=str, encoding="latin-1")
+
+    if "AQSID" not in df.columns:
+        raise RuntimeError("Expected column 'AQSID' not found in Monitoring_Site_Locations_V2.dat")
+
+    df = df.drop_duplicates(subset=["AQSID"], keep="first").copy()
+
+    # type lat/lon if present
+    if "Latitude" in df.columns:
+        df["Latitude"] = pd.to_numeric(df["Latitude"], errors="coerce")
+    if "Longitude" in df.columns:
+        df["Longitude"] = pd.to_numeric(df["Longitude"], errors="coerce")
+
+    return df
 
 # --- Hourly observation data ---
 
@@ -42,7 +99,13 @@ def prepare_hourly_csv(date_str):
     Args:
         date_str: Date string in 'YYYY-MM-DD' format.
     """
-    raise NotImplementedError("Implement this function.")
+    df = _read_hourly_day(date_str)
+
+    out_dir = DATA_DIR / "prepared" / "hourly"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    out_path = out_dir / f"{date_str}.csv"
+    df.to_csv(out_path, index=False)
 
 
 def prepare_hourly_jsonl(date_str):
@@ -55,7 +118,13 @@ def prepare_hourly_jsonl(date_str):
     Args:
         date_str: Date string in 'YYYY-MM-DD' format.
     """
-    raise NotImplementedError("Implement this function.")
+    df = _read_hourly_day(date_str)
+
+    out_dir = DATA_DIR / "prepared" / "hourly"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    out_path = out_dir / f"{date_str}.jsonl"
+    df.to_json(out_path, orient="records", lines=True)
 
 
 def prepare_hourly_parquet(date_str):
@@ -67,7 +136,13 @@ def prepare_hourly_parquet(date_str):
     Args:
         date_str: Date string in 'YYYY-MM-DD' format.
     """
-    raise NotImplementedError("Implement this function.")
+    df = _read_hourly_day(date_str)
+
+    out_dir = DATA_DIR / "prepared" / "hourly"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    out_path = out_dir / f"{date_str}.parquet"
+    df.to_parquet(out_path, index=False)  
 
 
 # --- Site location data ---
@@ -82,7 +157,13 @@ def prepare_site_locations_csv():
 
     Use the most recent date's file from data/raw/.
     """
-    raise NotImplementedError("Implement this function.")
+    df = _read_sites_dedup()
+
+    out_dir = DATA_DIR / "prepared" / "sites"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    out_path = out_dir / "site_locations.csv"
+    df.to_csv(out_path, index=False)
 
 
 def prepare_site_locations_jsonl():
@@ -95,7 +176,13 @@ def prepare_site_locations_jsonl():
 
     Use the most recent date's file from data/raw/.
     """
-    raise NotImplementedError("Implement this function.")
+    df = _read_sites_dedup()
+
+    out_dir = DATA_DIR / "prepared" / "sites"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    out_path = out_dir / "site_locations.jsonl"
+    df.to_json(out_path, orient="records", lines=True)
 
 
 def prepare_site_locations_geoparquet():
@@ -109,7 +196,27 @@ def prepare_site_locations_geoparquet():
 
     Use the most recent date's file from data/raw/.
     """
-    raise NotImplementedError("Implement this function.")
+    import geopandas as gpd
+    from shapely.geometry import Point
+    import pandas as pd
+
+    df = _read_sites_dedup()
+
+    if "Longitude" not in df.columns or "Latitude" not in df.columns:
+        raise RuntimeError("Longitude/Latitude columns missing; cannot create geometry for GeoParquet.")
+
+    geometry = [
+        Point(lon, lat) if pd.notna(lon) and pd.notna(lat) else None
+        for lon, lat in zip(df["Longitude"], df["Latitude"])
+    ]
+
+    gdf = gpd.GeoDataFrame(df, geometry=geometry, crs="EPSG:4326")
+
+    out_dir = DATA_DIR / "prepared" / "sites"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    out_path = out_dir / "site_locations.geoparquet"
+    gdf.to_parquet(out_path, index=False)
 
 
 if __name__ == '__main__':
