@@ -14,12 +14,13 @@
 """
 
 import pathlib
+from google.cloud import storage
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
-# TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'musa5090-s26-yanyang-data'
+PROJECT_ID = 'musageocloud'
 
 
 def upload_prepared_data():
@@ -37,7 +38,30 @@ def upload_prepared_data():
         gs://<bucket>/air_quality/sites/site_locations.jsonl
         gs://<bucket>/air_quality/sites/site_locations.geoparquet
     """
-    raise NotImplementedError("Implement this function to upload files to GCS.")
+    client = storage.Client(project=PROJECT_ID)
+
+    # 创建 bucket（如果不存在）
+    bucket = client.bucket(BUCKET_NAME)
+    if not bucket.exists():
+        bucket = client.create_bucket(BUCKET_NAME, location='US')
+        print(f'Bucket {BUCKET_NAME} created.')
+    else:
+        print(f'Bucket {BUCKET_NAME} already exists.')
+
+    # 上传 data/prepared/ 下所有文件
+    prepared_dir = DATA_DIR / 'prepared'
+    files = list(prepared_dir.rglob('*'))
+    files = [f for f in files if f.is_file()]
+
+    for local_path in files:
+        # 把本地路径转成 GCS 路径
+        # 例如：data/prepared/hourly/2024-07-01.csv -> air_quality/hourly/2024-07-01.csv
+        relative = local_path.relative_to(prepared_dir)
+        gcs_path = f'air_quality/{relative.as_posix()}'
+
+        blob = bucket.blob(gcs_path)
+        blob.upload_from_filename(str(local_path))
+        print(f'  Uploaded: {gcs_path}')
 
 
 if __name__ == '__main__':

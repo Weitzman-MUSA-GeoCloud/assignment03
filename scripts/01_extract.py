@@ -13,9 +13,12 @@
 """
 
 import pathlib
+import requests
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+
+BASE_URL = 'https://s3-us-west-1.amazonaws.com/files.airnowtech.org/airnow'
 
 
 def download_data_for_date(date_str):
@@ -28,7 +31,42 @@ def download_data_for_date(date_str):
     Args:
         date_str: Date string in 'YYYY-MM-DD' format. For example, '2024-07-01'.
     """
-    raise NotImplementedError("Implement this function to download AirNow data files.")
+    # '2024-07-01' -> '20240701'
+    date_compact = date_str.replace('-', '')
+    year = date_str[:4]
+
+    # 创建保存目录 data/raw/2024-07-01/
+    save_dir = DATA_DIR / 'raw' / date_str
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    # 下载 24 个小时观测文件（00 到 23）
+    for hour in range(24):
+        hour_str = f'{hour:02d}'  # 0 -> '00', 9 -> '09', 23 -> '23'
+        filename = f'HourlyData_{date_compact}{hour_str}.dat'
+        url = f'{BASE_URL}/{year}/{date_compact}/{filename}'
+        dest = save_dir / filename
+
+        if dest.exists():
+            print(f'  Already exists, skipping: {filename}')
+            continue
+
+        response = requests.get(url)
+        response.raise_for_status()
+        dest.write_bytes(response.content)
+        print(f'  Downloaded: {filename}')
+
+    # 下载站点位置文件
+    sites_filename = 'Monitoring_Site_Locations_V2.dat'
+    sites_url = f'{BASE_URL}/{year}/{date_compact}/{sites_filename}'
+    sites_dest = save_dir / sites_filename
+
+    if sites_dest.exists():
+        print(f'  Already exists, skipping: {sites_filename}')
+    else:
+        response = requests.get(sites_url)
+        response.raise_for_status()
+        sites_dest.write_bytes(response.content)
+        print(f'  Downloaded: {sites_filename}')
 
 
 if __name__ == '__main__':

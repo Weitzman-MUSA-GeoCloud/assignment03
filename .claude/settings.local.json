@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip show:*)",
+      "Bash(python -c \"import pyarrow.parquet; print\\(''''ok''''\\)\")",
+      "Bash(python -c \"import sys; print\\(sys.executable\\)\")",
+      "Bash(E:/conda_envs/MUSAall/python.exe -c \"import google.cloud.storage; print\\(''ok''\\)\")"
+    ]
+  }
+}
