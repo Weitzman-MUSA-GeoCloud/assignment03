@@ -12,7 +12,7 @@
     (airnow_date) and use it for query pruning, so queries filtering
     by date only scan the relevant files.
 
-    This is a backfill of the upload step — you don't need to re-download
+    This is a backfill of the upload step -- you don't need to re-download
     or re-transform anything. You're just re-uploading the same files
     with a different folder structure.
 
@@ -25,12 +25,14 @@
 """
 
 import pathlib
+import datetime
+from google.cloud import storage
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
-# TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'musa5090-s26-yanyang-data'
+PROJECT_ID = 'musageocloud'
 
 
 def upload_with_hive_partitioning():
@@ -43,9 +45,32 @@ def upload_with_hive_partitioning():
         gs://<bucket>/air_quality/hourly/parquet/airnow_date=2024-07-01/data.parquet
 
     The site locations files don't need hive partitioning (they're not
-    date-partitioned), so you can re-upload them as-is or skip them.
+    date-partitioned), so we skip them here.
     """
-    raise NotImplementedError("Implement this function to upload with hive partitioning.")
+    client = storage.Client(project=PROJECT_ID)
+    bucket = client.bucket(BUCKET_NAME)
+
+    hourly_dir = DATA_DIR / 'prepared' / 'hourly'
+
+    start_date = datetime.date(2024, 7, 1)
+    end_date = datetime.date(2024, 7, 31)
+
+    current_date = start_date
+    while current_date <= end_date:
+        date_str = current_date.isoformat()
+
+        for fmt in ['csv', 'jsonl', 'parquet']:
+            local_path = hourly_dir / f'{date_str}.{fmt}'
+            if not local_path.exists():
+                print(f'  Missing: {local_path}, skipping.')
+                continue
+
+            gcs_path = f'air_quality/hourly/{fmt}/airnow_date={date_str}/data.{fmt}'
+            blob = bucket.blob(gcs_path)
+            blob.upload_from_filename(str(local_path))
+            print(f'  Uploaded: {gcs_path}')
+
+        current_date += datetime.timedelta(days=1)
 
 
 if __name__ == '__main__':
