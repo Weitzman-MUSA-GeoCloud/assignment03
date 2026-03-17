@@ -28,7 +28,36 @@ def download_data_for_date(date_str):
     Args:
         date_str: Date string in 'YYYY-MM-DD' format. For example, '2024-07-01'.
     """
-    raise NotImplementedError("Implement this function to download AirNow data files.")
+    import datetime
+    import requests
+
+    d = datetime.date.fromisoformat(date_str)
+    yyyy = d.strftime("%Y")
+    yyyymmdd = d.strftime("%Y%m%d")
+
+    out_dir = DATA_DIR / "raw" / date_str
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    base = "https://s3-us-west-1.amazonaws.com/files.airnowtech.org/airnow"
+
+    def fetch(url, dest):
+        if dest.exists() and dest.stat().st_size > 0:
+            return
+
+        print(f"  downloading {dest.name}")
+        r = requests.get(url, timeout=60)
+        r.raise_for_status()
+        dest.write_bytes(r.content)
+
+    for hh in range(24):
+        hh_str = f"{hh:02d}"
+        filename = f"HourlyData_{yyyymmdd}{hh_str}.dat"
+        url = f"{base}/{yyyy}/{yyyymmdd}/{filename}"
+        fetch(url, out_dir / filename)
+
+    sites_name = "Monitoring_Site_Locations_V2.dat"
+    sites_url = f"{base}/{yyyy}/{yyyymmdd}/{sites_name}"
+    fetch(sites_url, out_dir / sites_name)
 
 
 if __name__ == '__main__':
