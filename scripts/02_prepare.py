@@ -13,6 +13,11 @@
 """
 
 import pathlib
+import glob
+
+import pandas as pd
+import geopandas as gpd
+from shapely.geometry import Point
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
@@ -32,84 +37,124 @@ HOURLY_COLUMNS = [
 
 # --- Hourly observation data ---
 
+def _load_hourly_for_date(date_str):
+    """Read all 24 hourly .dat files for a date into a single DataFrame."""
+    raw_dir = DATA_DIR / 'raw' / date_str
+    dat_files = sorted(raw_dir.glob('HourlyData_*.dat'))
+
+    if not dat_files:
+        raise FileNotFoundError(f'No hourly .dat files found in {raw_dir}')
+
+    dfs = []
+    for f in dat_files:
+        try:
+            df = pd.read_csv(f, sep='|', header=None, names=HOURLY_COLUMNS,
+                             encoding='latin-1')
+            dfs.append(df)
+        except Exception as e:
+            print(f'  Warning: could not read {f.name}: {e}')
+
+    return pd.concat(dfs, ignore_index=True)
+
+
 def prepare_hourly_csv(date_str):
-    """Convert raw hourly .dat files for a date to a single CSV file.
+    """Convert raw hourly .dat files for a date to a single CSV file."""
+    out_dir = DATA_DIR / 'prepared' / 'hourly'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f'{date_str}.csv'
 
-    Reads all 24 HourlyData_*.dat files from data/raw/<date>/,
-    combines them into a single dataset, assigns column names,
-    and writes to data/prepared/hourly/<date>.csv.
-
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    df = _load_hourly_for_date(date_str)
+    df.to_csv(out_path, index=False)
+    print(f'  Wrote {out_path} ({len(df):,} rows)')
 
 
 def prepare_hourly_jsonl(date_str):
-    """Convert raw hourly .dat files for a date to newline-delimited JSON.
+    """Convert raw hourly .dat files for a date to newline-delimited JSON."""
+    out_dir = DATA_DIR / 'prepared' / 'hourly'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f'{date_str}.jsonl'
 
-    Reads all 24 HourlyData_*.dat files from data/raw/<date>/,
-    combines them, and writes one JSON object per line to
-    data/prepared/hourly/<date>.jsonl.
-
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    df = _load_hourly_for_date(date_str)
+    df.to_json(out_path, orient='records', lines=True)
+    print(f'  Wrote {out_path} ({len(df):,} rows)')
 
 
 def prepare_hourly_parquet(date_str):
-    """Convert raw hourly .dat files for a date to Parquet format.
+    """Convert raw hourly .dat files for a date to Parquet format."""
+    out_dir = DATA_DIR / 'prepared' / 'hourly'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f'{date_str}.parquet'
 
-    Reads all 24 HourlyData_*.dat files from data/raw/<date>/,
-    combines them, and writes to data/prepared/hourly/<date>.parquet.
-
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    df = _load_hourly_for_date(date_str)
+    df.to_parquet(out_path, index=False)
+    print(f'  Wrote {out_path} ({len(df):,} rows)')
 
 
 # --- Site location data ---
 
+def _load_site_locations():
+    """Load and deduplicate site locations from the most recent raw date."""
+    # Use the most recent date folder available
+    raw_dirs = sorted((DATA_DIR / 'raw').glob('2024-07-*'))
+    if not raw_dirs:
+        raise FileNotFoundError('No raw data directories found under data/raw/')
+
+    # Try from the last date backwards until we find the file
+    sites_df = None
+    for raw_dir in reversed(raw_dirs):
+        sites_file = raw_dir / 'Monitoring_Site_Locations_V2.dat'
+        if sites_file.exists():
+            sites_df = pd.read_csv(sites_file, sep='|', header=0,
+                                   encoding='latin-1')
+            print(f'  Using site locations from {raw_dir.name}')
+            break
+
+    if sites_df is None:
+        raise FileNotFoundError('Could not find Monitoring_Site_Locations_V2.dat')
+
+    # Deduplicate: one row per site (raw file has one row per site-parameter)
+    sites_df = sites_df.drop_duplicates(subset=['AQSID']).reset_index(drop=True)
+    return sites_df
+
+
 def prepare_site_locations_csv():
-    """Convert monitoring site locations to CSV.
+    """Convert monitoring site locations to CSV."""
+    out_dir = DATA_DIR / 'prepared' / 'sites'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / 'site_locations.csv'
 
-    Reads the Monitoring_Site_Locations_V2.dat file, deduplicates
-    so there is one row per site (the raw file has one row per
-    site-parameter combination), and writes to
-    data/prepared/sites/site_locations.csv.
-
-    Use the most recent date's file from data/raw/.
-    """
-    raise NotImplementedError("Implement this function.")
+    df = _load_site_locations()
+    df.to_csv(out_path, index=False)
+    print(f'  Wrote {out_path} ({len(df):,} sites)')
 
 
 def prepare_site_locations_jsonl():
-    """Convert monitoring site locations to newline-delimited JSON.
+    """Convert monitoring site locations to newline-delimited JSON."""
+    out_dir = DATA_DIR / 'prepared' / 'sites'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / 'site_locations.jsonl'
 
-    Reads the Monitoring_Site_Locations_V2.dat file, deduplicates
-    so there is one row per site (the raw file has one row per
-    site-parameter combination), and writes to
-    data/prepared/sites/site_locations.jsonl.
-
-    Use the most recent date's file from data/raw/.
-    """
-    raise NotImplementedError("Implement this function.")
+    df = _load_site_locations()
+    df.to_json(out_path, orient='records', lines=True)
+    print(f'  Wrote {out_path} ({len(df):,} sites)')
 
 
 def prepare_site_locations_geoparquet():
-    """Convert monitoring site locations to GeoParquet with point geometry.
+    """Convert monitoring site locations to GeoParquet with point geometry."""
+    out_dir = DATA_DIR / 'prepared' / 'sites'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / 'site_locations.geoparquet'
 
-    Reads the Monitoring_Site_Locations_V2.dat file, deduplicates
-    so there is one row per site (the raw file has one row per
-    site-parameter combination), creates point geometries from
-    latitude and longitude, and writes to
-    data/prepared/sites/site_locations.geoparquet.
+    df = _load_site_locations()
 
-    Use the most recent date's file from data/raw/.
-    """
-    raise NotImplementedError("Implement this function.")
+    # Create point geometries from Latitude and Longitude columns
+    geometry = [
+        Point(lon, lat)
+        for lon, lat in zip(df['Longitude'], df['Latitude'])
+    ]
+    gdf = gpd.GeoDataFrame(df, geometry=geometry, crs='EPSG:4326')
+    gdf.to_parquet(out_path, index=False)
+    print(f'  Wrote {out_path} ({len(gdf):,} sites)')
 
 
 if __name__ == '__main__':
