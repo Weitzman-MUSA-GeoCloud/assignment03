@@ -25,12 +25,15 @@
 """
 
 import pathlib
+from google.cloud import storage
+from dotenv import load_dotenv
+load_dotenv()
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
 # TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'marqusee-musa-assignment-3-data'
 
 
 def upload_with_hive_partitioning():
@@ -45,7 +48,21 @@ def upload_with_hive_partitioning():
     The site locations files don't need hive partitioning (they're not
     date-partitioned), so you can re-upload them as-is or skip them.
     """
-    raise NotImplementedError("Implement this function to upload with hive partitioning.")
+    # Upload the downloaded files to cloud storage
+    
+    prepared_dir = DATA_DIR / 'prepared'
+    storage_client = storage.Client()        
+    bucket = storage_client.bucket(BUCKET_NAME)  #
+    for file_path in prepared_dir.rglob('*'):
+        if 'hourly' not in str(file_path):
+            continue
+        if file_path.is_file():
+            date_str = file_path.stem  # e.g. '2024-07-01' from '2024-07-01.csv'
+            format_folder = file_path.suffix.lstrip('.')  # gets 'csv', 'jsonl', or 'parquet'
+            blobname = f'air_quality/hourly/{format_folder}/airnow_date={date_str}/{file_path.name}'.replace('\\', '/')
+            blob = bucket.blob(blobname)
+            blob.upload_from_filename(file_path)
+            print(f'Uploaded {blobname} to {BUCKET_NAME}')
 
 
 if __name__ == '__main__':
