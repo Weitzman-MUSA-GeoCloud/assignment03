@@ -14,12 +14,15 @@
 """
 
 import pathlib
+from google.cloud import storage
+from dotenv import load_dotenv
+load_dotenv()
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
 # TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'marqusee-musa-assignment-3-data'
 
 
 def upload_prepared_data():
@@ -37,7 +40,16 @@ def upload_prepared_data():
         gs://<bucket>/air_quality/sites/site_locations.jsonl
         gs://<bucket>/air_quality/sites/site_locations.geoparquet
     """
-    raise NotImplementedError("Implement this function to upload files to GCS.")
+    # Upload the downloaded files to cloud storage
+    prepared_dir = DATA_DIR / 'prepared'
+    storage_client = storage.Client()        # ← add this
+    bucket = storage_client.bucket(BUCKET_NAME)  # ← add this
+    for file_path in prepared_dir.rglob('*'):
+        if file_path.is_file():
+            blobname = f'air_quality/{file_path.relative_to(prepared_dir)}'.replace('\\', '/')
+            blob = bucket.blob(blobname)
+            blob.upload_from_filename(file_path)
+            print(f'Uploaded {blobname} to {BUCKET_NAME}')
 
 
 if __name__ == '__main__':
