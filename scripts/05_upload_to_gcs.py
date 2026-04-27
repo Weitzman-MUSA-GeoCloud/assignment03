@@ -1,51 +1,62 @@
-"""
-    Script to re-upload prepared data to GCS using hive-partitioned folder structure.
-
-    This script takes the same prepared files from Part 2 and uploads them
-    to GCS with a hive-partitioned directory layout. Instead of flat files like:
-        air_quality/hourly/2024-07-01.csv
-
-    Files are organized as:
-        air_quality/hourly/csv/airnow_date=2024-07-01/data.csv
-
-    This enables BigQuery to automatically detect the partition key
-    (airnow_date) and use it for query pruning, so queries filtering
-    by date only scan the relevant files.
-
-    This is a backfill of the upload step — you don't need to re-download
-    or re-transform anything. You're just re-uploading the same files
-    with a different folder structure.
-
-    Prerequisites:
-        - Run `gcloud auth application-default login` to authenticate.
-        - Parts 1-3 should be complete (data already prepared and uploaded once).
-
-    Usage:
-        python scripts/05_upload_to_gcs.py
-"""
+"""Upload hourly files to GCS using Hive-style date partitions."""
 
 import pathlib
+import datetime
+
+from google.cloud import storage
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+PREPARED_HOURLY_DIR = DATA_DIR / 'prepared' / 'hourly'
 
-# TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+PROJECT_ID = 'musa5090-assignment3'
+BUCKET_NAME = 'musa5090-s26-sereinx11-data'
+
+
+def require_file(path):
+    """Raise a clear error if an expected prepared file is missing."""
+    if not path.exists():
+        raise FileNotFoundError(f'Expected prepared hourly file is missing: {path}')
+    if not path.is_file():
+        raise FileNotFoundError(f'Expected a prepared hourly file, but found: {path}')
+
+
+def upload_file(bucket, local_path, destination_blob_name):
+    """Upload one local file to a GCS object."""
+    gcs_uri = f'gs://{bucket.name}/{destination_blob_name}'
+    print(f'Uploading {local_path} -> {gcs_uri}')
+    blob = bucket.blob(destination_blob_name)
+    blob.upload_from_filename(str(local_path))
 
 
 def upload_with_hive_partitioning():
-    """Upload prepared hourly data to GCS with hive-partitioned folder structure.
+    """Upload prepared hourly files to airnow_date=YYYY-MM-DD prefixes."""
+    client = storage.Client(project=PROJECT_ID)
+    bucket = client.bucket(BUCKET_NAME)
 
-    For each date's prepared files, upload them to GCS with the following
-    folder structure:
-        gs://<bucket>/air_quality/hourly/csv/airnow_date=2024-07-01/data.csv
-        gs://<bucket>/air_quality/hourly/jsonl/airnow_date=2024-07-01/data.jsonl
-        gs://<bucket>/air_quality/hourly/parquet/airnow_date=2024-07-01/data.parquet
+    start_date = datetime.date(2024, 7, 1)
+    end_date = datetime.date(2024, 7, 31)
+    formats = {
+        'csv': 'csv',
+        'jsonl': 'jsonl',
+        'parquet': 'parquet',
+    }
 
-    The site locations files don't need hive partitioning (they're not
-    date-partitioned), so you can re-upload them as-is or skip them.
-    """
-    raise NotImplementedError("Implement this function to upload with hive partitioning.")
+    current_date = start_date
+    while current_date <= end_date:
+        date_str = current_date.isoformat()
+
+        for extension, format_folder in formats.items():
+            local_path = PREPARED_HOURLY_DIR / f'{date_str}.{extension}'
+            require_file(local_path)
+
+            destination_blob_name = (
+                f'air_quality/hourly/{format_folder}/'
+                f'airnow_date={date_str}/data.{extension}'
+            )
+            upload_file(bucket, local_path, destination_blob_name)
+
+        current_date += datetime.timedelta(days=1)
 
 
 if __name__ == '__main__':
