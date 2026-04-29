@@ -1,83 +1,82 @@
 """
-    Stretch challenge: Prepare merged hourly + site location data.
+    Stretch challenge: Prepare a denormalized (merged) dataset combining hourly
+    observations with site location data.
 
-    This script joins the hourly observation data with site location data
-    during the prepare step (denormalization), producing files where
-    each observation row includes the site's latitude, longitude, and
-    other geographic metadata.
+    This script reads the prepared hourly and site location files from
+    data/prepared/ and joins them together so that each observation row
+    includes the site's latitude, longitude, and other metadata.
 
-    This is the alternative to the approach in Part 4, where hourly data
-    and site locations were kept as separate tables and joined at query
-    time in BigQuery.
-
-    This is a backfill of the prepare step — you're re-processing the
-    same raw data you already downloaded, but with a different
-    transformation that produces a richer output.
+    Output files are written to data/prepared/hourly_with_sites/ with
+    hive-partitioned folder structure:
+        data/prepared/hourly_with_sites/csv/airnow_date=2024-07-01/data.csv
+        data/prepared/hourly_with_sites/jsonl/airnow_date=2024-07-01/data.jsonl
+        data/prepared/hourly_with_sites/geoparquet/airnow_date=2024-07-01/data.geoparquet
 
     Usage:
         python scripts/06_prepare.py
 """
 
 import pathlib
-
+import datetime
+import pandas as pd
+import geopandas as gpd
+from shapely.geometry import Point
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+PREP_DIR = DATA_DIR / 'prepared'
 
 
-def prepare_merged_csv(date_str):
-    """Merge hourly observations with site locations and write as CSV.
+def prepare_merged_for_date(date_str: str, sites_df: pd.DataFrame) -> None:
+    hourly_path = PREP_DIR / 'hourly' / f'{date_str}.parquet'
+    if not hourly_path.exists():
+        print(f'  WARNING: Missing {hourly_path.name}, skipping.')
+        return
 
-    Reads the hourly .dat files for the given date and the site locations
-    file, joins them on AQSID, and writes to
-    data/prepared/hourly_with_sites/<date>.csv.
+    hourly_df = pd.read_parquet(hourly_path)
 
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    merged = hourly_df.merge(sites_df, left_on='aqsid', right_on='AQSID', how='left')
 
+    # Drop duplicate AQSID column from sites
+    merged = merged.drop(columns=['AQSID'], errors='ignore')
 
-def prepare_merged_jsonl(date_str):
-    """Merge hourly observations with site locations and write as JSON-L.
+    # Drop geometry column from sites (will rebuild for geoparquet)
+    merged = merged.drop(columns=['geometry'], errors='ignore')
 
-    Reads the hourly .dat files for the given date and the site locations
-    file, joins them on AQSID, and writes to
-    data/prepared/hourly_with_sites/<date>.jsonl.
+    # Clean non-UTF-8 characters
+    for col in merged.select_dtypes(include='str').columns:
+        merged[col] = merged[col].apply(
+            lambda x: x.encode('utf-8', errors='ignore').decode('utf-8') if isinstance(x, str) else x
+        )
 
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    for fmt in ['csv', 'jsonl', 'geoparquet']:
+        out_dir = PREP_DIR / 'hourly_with_sites' / fmt / f'airnow_date={date_str}'
+        out_dir.mkdir(parents=True, exist_ok=True)
 
+        if fmt == 'csv':
+            merged.to_csv(out_dir / 'data.csv', index=False)
+        elif fmt == 'jsonl':
+            merged.to_json(out_dir / 'data.jsonl', orient='records', lines=True)
+        elif fmt == 'geoparquet':
+            geometry = [
+                Point(lon, lat) if pd.notna(lon) and pd.notna(lat) else None
+                for lon, lat in zip(merged['Longitude'], merged['Latitude'])
+            ]
+            gdf = gpd.GeoDataFrame(merged, geometry=geometry, crs='EPSG:4326')
+            gdf.to_parquet(out_dir / 'data.geoparquet', index=False)
 
-def prepare_merged_geoparquet(date_str):
-    """Merge hourly observations with site locations and write as GeoParquet.
-
-    Reads the hourly .dat files for the given date and the site locations
-    file, joins them on AQSID, creates point geometries from the site's
-    latitude and longitude, and writes to
-    data/prepared/hourly_with_sites/<date>.geoparquet.
-
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    print(f'  Wrote merged data for {date_str}')
 
 
 if __name__ == '__main__':
-    import datetime
+    sites_df = pd.read_parquet(PREP_DIR / 'sites' / 'site_locations.geoparquet')
 
-    # Backfill: prepare merged data for each day in July 2024
     start_date = datetime.date(2024, 7, 1)
-    end_date = datetime.date(2024, 7, 31)
+    end_date   = datetime.date(2024, 7, 31)
 
-    current_date = start_date
-    while current_date <= end_date:
-        date_str = current_date.isoformat()
-        print(f'Preparing merged data for {date_str}...')
-        prepare_merged_csv(date_str)
-        prepare_merged_jsonl(date_str)
-        prepare_merged_geoparquet(date_str)
-        current_date += datetime.timedelta(days=1)
+    current = start_date
+    while current <= end_date:
+        print(f'\nPreparing merged data for {current.isoformat()}...')
+        prepare_merged_for_date(current.isoformat(), sites_df)
+        current += datetime.timedelta(days=1)
 
-    print('Done.')
+    print('\nDone.')

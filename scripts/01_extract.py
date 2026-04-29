@@ -13,9 +13,22 @@
 """
 
 import pathlib
-
+import datetime
+import urllib.request
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+BASE_URL = 'https://s3-us-west-1.amazonaws.com/files.airnowtech.org/airnow'
+
+def download_file(url: str, dest_path: pathlib.Path) -> None:
+    """Download a single file from url to dest_path, skipping if already present."""
+    if dest_path.exists():
+        print(f'  Skipping (already exists): {dest_path.name}')
+        return
+    print(f'  Downloading: {dest_path.name}')
+    try:
+        urllib.request.urlretrieve(url, dest_path)
+    except Exception as e:
+        print(f'  ERROR downloading {url}: {e}')
 
 
 def download_data_for_date(date_str):
@@ -28,15 +41,28 @@ def download_data_for_date(date_str):
     Args:
         date_str: Date string in 'YYYY-MM-DD' format. For example, '2024-07-01'.
     """
-    raise NotImplementedError("Implement this function to download AirNow data files.")
+    date     = datetime.date.fromisoformat(date_str)
+    yyyymmdd = date.strftime('%Y%m%d')
+    yyyy     = date.strftime('%Y')
+
+    out_dir = DATA_DIR / 'raw' / date_str
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    for hour in range(24):
+        hh       = f'{hour:02d}'
+        filename = f'HourlyData_{yyyymmdd}{hh}.dat'
+        url      = f'{BASE_URL}/{yyyy}/{yyyymmdd}/{filename}'
+        download_file(url, out_dir / filename)
+
+    sites_filename = 'Monitoring_Site_Locations_V2.dat'
+    sites_url      = f'{BASE_URL}/{yyyy}/{yyyymmdd}/{sites_filename}'
+    download_file(sites_url, out_dir / sites_filename)
 
 
 if __name__ == '__main__':
-    import datetime
-
     # Download data for July 2024
     start_date = datetime.date(2024, 7, 1)
-    end_date = datetime.date(2024, 7, 31)
+    end_date   = datetime.date(2024, 7, 31)
 
     current_date = start_date
     while current_date <= end_date:
