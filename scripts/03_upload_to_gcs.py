@@ -12,14 +12,14 @@
     Usage:
         python scripts/03_upload_to_gcs.py
 """
-
+from google.cloud import storage
 import pathlib
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
 # TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'musa5090-s26-sidneyjeffries-data'
 
 
 def upload_prepared_data():
@@ -37,7 +37,19 @@ def upload_prepared_data():
         gs://<bucket>/air_quality/sites/site_locations.jsonl
         gs://<bucket>/air_quality/sites/site_locations.geoparquet
     """
-    raise NotImplementedError("Implement this function to upload files to GCS.")
+    client = storage.Client()
+    bucket = client.bucket(BUCKET_NAME)
+
+    prepared_dir = DATA_DIR / 'prepared'
+
+    for local_path in prepared_dir.rglob('*'):
+        if local_path.is_file():
+            relative_path = local_path.relative_to(prepared_dir)
+            blob_name = f'air_quality/{relative_path.as_posix()}'
+
+            blob = bucket.blob(blob_name)
+            blob.upload_from_filename(local_path)
+            print(f'Uploaded {local_path} to gs://{BUCKET_NAME}/{blob_name}')
 
 
 if __name__ == '__main__':

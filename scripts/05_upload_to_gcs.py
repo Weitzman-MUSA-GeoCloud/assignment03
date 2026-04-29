@@ -25,12 +25,12 @@
 """
 
 import pathlib
+from google.cloud import storage
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
-# TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'musa5090-s26-sidneyjeffries-data'
 
 
 def upload_with_hive_partitioning():
@@ -45,7 +45,23 @@ def upload_with_hive_partitioning():
     The site locations files don't need hive partitioning (they're not
     date-partitioned), so you can re-upload them as-is or skip them.
     """
-    raise NotImplementedError("Implement this function to upload with hive partitioning.")
+    client = storage.Client()
+    bucket = client.bucket(BUCKET_NAME)
+
+    hourly_dir = DATA_DIR / 'prepared' / 'hourly'
+
+    for local_path in hourly_dir.rglob('*'):
+        if not local_path.is_file():
+            continue
+
+        suffix = local_path.suffix.lstrip('.')  # csv, jsonl, parquet
+        date_str = local_path.stem              # e.g. 2024-07-01
+
+        blob_name = f'air_quality/hourly/{suffix}/airnow_date={date_str}/data.{suffix}'
+
+        blob = bucket.blob(blob_name)
+        blob.upload_from_filename(local_path)
+        print(f'Uploaded {local_path} to gs://{BUCKET_NAME}/{blob_name}')
 
 
 if __name__ == '__main__':
