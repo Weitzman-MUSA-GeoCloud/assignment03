@@ -11,19 +11,60 @@
 
 
 -- Hourly Observations — CSV (hive-partitioned)
--- TODO: Create external table `hourly_observations_csv_hive`
--- pointing to gs://<your-bucket>/air_quality/hourly/csv/*
--- with hive partitioning options
+CREATE OR REPLACE EXTERNAL TABLE `air_quality.hourly_observations_csv_hive` (
+    valid_date STRING,
+    valid_time STRING,
+    aqsid STRING,
+    site_name STRING,
+    gmt_offset FLOAT64,
+    parameter_name STRING,
+    reporting_units STRING,
+    value FLOAT64,
+    data_source STRING
+)
+WITH PARTITION COLUMNS
+OPTIONS (
+    format = 'CSV',
+    uris = ['gs://assignment3-jasonfan-data/air_quality/hourly/csv/*'],
+    hive_partition_uri_prefix = 'gs://assignment3-jasonfan-data/air_quality/hourly/csv',
+    require_hive_partition_filter = false,
+    skip_leading_rows = 1
+);
 
 
 -- Hourly Observations — JSON-L (hive-partitioned)
--- TODO: Create external table `hourly_observations_jsonl_hive`
--- pointing to gs://<your-bucket>/air_quality/hourly/jsonl/*
--- with hive partitioning options
+CREATE OR REPLACE EXTERNAL TABLE `air_quality.hourly_observations_jsonl_hive` (
+    valid_date STRING,
+    valid_time STRING,
+    aqsid STRING,
+    site_name STRING,
+    gmt_offset FLOAT64,
+    parameter_name STRING,
+    reporting_units STRING,
+    value FLOAT64,
+    data_source STRING
+)
+WITH PARTITION COLUMNS
+OPTIONS (
+    format = 'JSON',
+    uris = ['gs://assignment3-jasonfan-data/air_quality/hourly/jsonl/*'],
+    hive_partition_uri_prefix = 'gs://assignment3-jasonfan-data/air_quality/hourly/jsonl',
+    require_hive_partition_filter = false
+);
 
 
 -- Hourly Observations — Parquet (hive-partitioned)
--- TODO: Create external table `hourly_observations_parquet_hive`
--- pointing to gs://<your-bucket>/air_quality/hourly/parquet/*
--- with hive partitioning options
+CREATE OR REPLACE EXTERNAL TABLE `air_quality.hourly_observations_parquet_hive`
+WITH PARTITION COLUMNS
+OPTIONS (
+    format = 'PARQUET',
+    uris = ['gs://assignment3-jasonfan-data/air_quality/hourly/parquet/*'],
+    hive_partition_uri_prefix = 'gs://assignment3-jasonfan-data/air_quality/hourly/parquet',
+    require_hive_partition_filter = false
+);
 
+
+-- Example pruned query: only scans the file for 2024-07-15
+-- SELECT COUNT(*)
+-- FROM `air_quality.hourly_observations_parquet_hive`
+-- WHERE airnow_date = '2024-07-15';

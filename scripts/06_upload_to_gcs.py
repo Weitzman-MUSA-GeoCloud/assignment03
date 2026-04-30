@@ -13,23 +13,50 @@
 """
 
 import pathlib
+import re
+from google.cloud import storage
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+MERGED_DIR = DATA_DIR / 'prepared' / 'hourly_with_sites'
 
-# TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'assignment3-jasonfan-data'
+GCS_PREFIX = 'air_quality/hourly_with_sites'
+
+DATE_RE = re.compile(r'^(\d{4}-\d{2}-\d{2})\.(csv|jsonl|geoparquet)$')
+
+EXT_TO_FOLDER = {
+    'csv': 'csv',
+    'jsonl': 'jsonl',
+    'geoparquet': 'geoparquet',
+}
 
 
 def upload_merged_data():
-    """Upload merged hourly data to GCS with hive-partitioned folder structure.
+    """Upload merged hourly data to GCS with hive-partitioned folder structure."""
+    client = storage.Client()
+    bucket = client.bucket(BUCKET_NAME)
 
-    Expected GCS structure:
-        gs://<bucket>/air_quality/hourly_with_sites/csv/airnow_date=2024-07-01/data.csv
-        gs://<bucket>/air_quality/hourly_with_sites/jsonl/airnow_date=2024-07-01/data.jsonl
-        gs://<bucket>/air_quality/hourly_with_sites/geoparquet/airnow_date=2024-07-01/data.geoparquet
-    """
-    raise NotImplementedError("Implement this function to upload merged data to GCS.")
+    for f in sorted(MERGED_DIR.glob('*')):
+        if not f.is_file():
+            continue
+        m = DATE_RE.match(f.name)
+        if not m:
+            continue
+        date_str, ext = m.group(1), m.group(2)
+        folder = EXT_TO_FOLDER[ext]
+        blob_name = (
+            f'{GCS_PREFIX}/{folder}/airnow_date={date_str}/data.{ext}'
+        )
+        blob = bucket.blob(blob_name)
+        local_size = f.stat().st_size
+        if blob.exists() and (blob.reload() or blob.size == local_size):
+            print(f'  skip     {blob_name}')
+            continue
+        # Resumable, chunked upload for large files; generous timeout.
+        blob.chunk_size = 8 * 1024 * 1024  # 8 MiB
+        blob.upload_from_filename(str(f), timeout=600)
+        print(f'  uploaded {blob_name}')
 
 
 if __name__ == '__main__':
