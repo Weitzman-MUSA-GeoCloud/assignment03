@@ -14,30 +14,47 @@
 """
 
 import pathlib
+from google.cloud import storage
+from google.api_core.exceptions import Conflict
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+PREPARED_DIR = DATA_DIR / 'prepared'
 
-# TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'assignment3-jasonfan-data'
+GCS_PREFIX = 'air_quality'
+LOCATION = 'US'
+
+
+def _ensure_bucket(client, bucket_name):
+    try:
+        bucket = client.create_bucket(bucket_name, location=LOCATION)
+        print(f'Created bucket {bucket_name}')
+    except Conflict:
+        bucket = client.bucket(bucket_name)
+    return bucket
+
+
+def _upload_file(bucket, local_path, blob_name):
+    blob = bucket.blob(blob_name)
+    blob.upload_from_filename(str(local_path))
+    print(f'  uploaded {blob_name}')
 
 
 def upload_prepared_data():
-    """Upload all prepared data files to GCS.
+    """Upload all prepared data files to GCS, preserving folder structure."""
+    client = storage.Client()
+    bucket = _ensure_bucket(client, BUCKET_NAME)
 
-    Uploads the contents of data/prepared/ to the GCS bucket,
-    preserving the folder structure under a prefix of 'air_quality/'.
+    hourly_dir = PREPARED_DIR / 'hourly'
+    for f in sorted(hourly_dir.glob('*')):
+        if f.is_file():
+            _upload_file(bucket, f, f'{GCS_PREFIX}/hourly/{f.name}')
 
-    Expected GCS structure:
-        gs://<bucket>/air_quality/hourly/2024-07-01.csv
-        gs://<bucket>/air_quality/hourly/2024-07-01.jsonl
-        gs://<bucket>/air_quality/hourly/2024-07-01.parquet
-        ...
-        gs://<bucket>/air_quality/sites/site_locations.csv
-        gs://<bucket>/air_quality/sites/site_locations.jsonl
-        gs://<bucket>/air_quality/sites/site_locations.geoparquet
-    """
-    raise NotImplementedError("Implement this function to upload files to GCS.")
+    sites_dir = PREPARED_DIR / 'sites'
+    for f in sorted(sites_dir.glob('*')):
+        if f.is_file():
+            _upload_file(bucket, f, f'{GCS_PREFIX}/sites/{f.name}')
 
 
 if __name__ == '__main__':

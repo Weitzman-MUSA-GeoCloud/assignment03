@@ -13,9 +13,23 @@
 """
 
 import pathlib
+import datetime
+import requests
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+BASE_URL = 'https://s3-us-west-1.amazonaws.com/files.airnowtech.org/airnow'
+
+
+def _download_file(url, dest_path):
+    if dest_path.exists() and dest_path.stat().st_size > 0:
+        return f'skip {dest_path.name}'
+    resp = requests.get(url, timeout=60)
+    if resp.status_code == 200:
+        dest_path.write_bytes(resp.content)
+        return f'ok   {dest_path.name}'
+    return f'FAIL {dest_path.name} ({resp.status_code})'
 
 
 def download_data_for_date(date_str):
@@ -28,13 +42,34 @@ def download_data_for_date(date_str):
     Args:
         date_str: Date string in 'YYYY-MM-DD' format. For example, '2024-07-01'.
     """
-    raise NotImplementedError("Implement this function to download AirNow data files.")
+    d = datetime.date.fromisoformat(date_str)
+    yyyy = f'{d.year:04d}'
+    yyyymmdd = d.strftime('%Y%m%d')
+
+    out_dir = DATA_DIR / 'raw' / date_str
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    targets = []
+    for hour in range(24):
+        fname = f'HourlyData_{yyyymmdd}{hour:02d}.dat'
+        url = f'{BASE_URL}/{yyyy}/{yyyymmdd}/{fname}'
+        targets.append((url, out_dir / fname))
+
+    sites_fname = 'Monitoring_Site_Locations_V2.dat'
+    targets.append((
+        f'{BASE_URL}/{yyyy}/{yyyymmdd}/{sites_fname}',
+        out_dir / sites_fname,
+    ))
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(_download_file, url, dest) for url, dest in targets]
+        for fut in as_completed(futures):
+            result = fut.result()
+            if result.startswith('FAIL'):
+                print(f'  {result}')
 
 
 if __name__ == '__main__':
-    import datetime
-
-    # Download data for July 2024
     start_date = datetime.date(2024, 7, 1)
     end_date = datetime.date(2024, 7, 31)
 
