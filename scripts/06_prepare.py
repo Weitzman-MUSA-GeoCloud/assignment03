@@ -18,56 +18,72 @@
         python scripts/06_prepare.py
 """
 
+import datetime
+import importlib
 import pathlib
+import sys
 
+import geopandas as gpd
+import pandas as pd
+from shapely.geometry import Point
+
+
+SCRIPTS_DIR = pathlib.Path(__file__).parent
+sys.path.insert(0, str(SCRIPTS_DIR))
+_prep = importlib.import_module('02_prepare')
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+PREPARED_DIR = DATA_DIR / 'prepared'
+
+SITE_COLUMNS = [
+    'AQSID',
+    'FullAQSID',
+    'SiteName',
+    'Latitude',
+    'Longitude',
+    'CountryFIPS',
+    'StateAbbreviation',
+    'CountyName',
+    'CBSA_Name',
+    'MonitorType',
+]
+
+
+def _merge(date_str):
+    hourly = _prep._load_hourly(date_str)
+    sites = _prep._load_sites()
+    keep = [c for c in SITE_COLUMNS if c in sites.columns]
+    sites = sites[keep].copy()
+    merged = hourly.merge(sites, how='left', left_on='aqsid', right_on='AQSID')
+    return merged
 
 
 def prepare_merged_csv(date_str):
-    """Merge hourly observations with site locations and write as CSV.
-
-    Reads the hourly .dat files for the given date and the site locations
-    file, joins them on AQSID, and writes to
-    data/prepared/hourly_with_sites/<date>.csv.
-
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    """Merge hourly observations with site locations and write as CSV."""
+    out_dir = PREPARED_DIR / 'hourly_with_sites'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _merge(date_str).to_csv(out_dir / f'{date_str}.csv', index=False)
 
 
 def prepare_merged_jsonl(date_str):
-    """Merge hourly observations with site locations and write as JSON-L.
-
-    Reads the hourly .dat files for the given date and the site locations
-    file, joins them on AQSID, and writes to
-    data/prepared/hourly_with_sites/<date>.jsonl.
-
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    """Merge hourly observations with site locations and write as JSON-L."""
+    out_dir = PREPARED_DIR / 'hourly_with_sites'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _merge(date_str).to_json(out_dir / f'{date_str}.jsonl', orient='records', lines=True)
 
 
 def prepare_merged_geoparquet(date_str):
-    """Merge hourly observations with site locations and write as GeoParquet.
-
-    Reads the hourly .dat files for the given date and the site locations
-    file, joins them on AQSID, creates point geometries from the site's
-    latitude and longitude, and writes to
-    data/prepared/hourly_with_sites/<date>.geoparquet.
-
-    Args:
-        date_str: Date string in 'YYYY-MM-DD' format.
-    """
-    raise NotImplementedError("Implement this function.")
+    """Merge hourly observations with site locations and write as GeoParquet."""
+    out_dir = PREPARED_DIR / 'hourly_with_sites'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df = _merge(date_str)
+    df = df.dropna(subset=['Latitude', 'Longitude'])
+    geometry = [Point(xy) for xy in zip(df['Longitude'], df['Latitude'])]
+    gdf = gpd.GeoDataFrame(df, geometry=geometry, crs='EPSG:4326')
+    gdf.to_parquet(out_dir / f'{date_str}.geoparquet', compression='snappy')
 
 
 if __name__ == '__main__':
-    import datetime
-
-    # Backfill: prepare merged data for each day in July 2024
     start_date = datetime.date(2024, 7, 1)
     end_date = datetime.date(2024, 7, 31)
 
