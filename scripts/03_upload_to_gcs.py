@@ -1,45 +1,64 @@
-"""
-    Script to upload prepared data files to Google Cloud Storage (GCS).
-
-    This script uploads the transformed files from data/prepared/ to a
-    GCS bucket, preserving the folder structure so that BigQuery can
-    use wildcard URIs to create external tables across multiple files.
-
-    Prerequisites:
-        - Run `gcloud auth application-default login` to authenticate.
-        - Create a GCS bucket (manually or in this script).
-
-    Usage:
-        python scripts/03_upload_to_gcs.py
-"""
+"""Upload prepared AirNow files to Google Cloud Storage."""
 
 import pathlib
 
+from google.cloud import storage
+
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+PREPARED_DIR = DATA_DIR / 'prepared'
+HOURLY_PREPARED_DIR = PREPARED_DIR / 'hourly'
+SITES_PREPARED_DIR = PREPARED_DIR / 'sites'
 
-# TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+PROJECT_ID = 'musa5090-assignment3'
+BUCKET_NAME = 'musa5090-s26-sereinx11-data'
+
+
+def require_folder(folder_path):
+    """Raise a clear error if a prepared data folder is missing."""
+    if not folder_path.exists():
+        raise FileNotFoundError(f'Expected prepared folder is missing: {folder_path}')
+    if not folder_path.is_dir():
+        raise NotADirectoryError(f'Expected a prepared folder, but found a file: {folder_path}')
+
+
+def upload_file(bucket, local_path, destination_blob_name):
+    """Upload one local file to a GCS object."""
+    gcs_uri = f'gs://{bucket.name}/{destination_blob_name}'
+    print(f'Uploading {local_path} -> {gcs_uri}')
+    blob = bucket.blob(destination_blob_name)
+    blob.upload_from_filename(str(local_path))
+
+
+def upload_folder(bucket, local_folder, destination_prefix):
+    """Upload all files in a local folder to a GCS prefix."""
+    require_folder(local_folder)
+
+    local_files = sorted(path for path in local_folder.iterdir() if path.is_file())
+    if not local_files:
+        raise FileNotFoundError(f'No prepared files found in: {local_folder}')
+
+    for local_path in local_files:
+        destination_blob_name = f'{destination_prefix}/{local_path.name}'
+        upload_file(bucket, local_path, destination_blob_name)
 
 
 def upload_prepared_data():
-    """Upload all prepared data files to GCS.
+    """Upload hourly and site-location prepared files to GCS."""
+    client = storage.Client(project=PROJECT_ID)
+    bucket = client.bucket(BUCKET_NAME)
 
-    Uploads the contents of data/prepared/ to the GCS bucket,
-    preserving the folder structure under a prefix of 'air_quality/'.
+    print('Uploading hourly prepared files...')
+    upload_folder(bucket, HOURLY_PREPARED_DIR, 'air_quality/hourly')
 
-    Expected GCS structure:
-        gs://<bucket>/air_quality/hourly/2024-07-01.csv
-        gs://<bucket>/air_quality/hourly/2024-07-01.jsonl
-        gs://<bucket>/air_quality/hourly/2024-07-01.parquet
-        ...
-        gs://<bucket>/air_quality/sites/site_locations.csv
-        gs://<bucket>/air_quality/sites/site_locations.jsonl
-        gs://<bucket>/air_quality/sites/site_locations.geoparquet
-    """
-    raise NotImplementedError("Implement this function to upload files to GCS.")
+    print('Uploading site location prepared files...')
+    upload_folder(bucket, SITES_PREPARED_DIR, 'air_quality/sites')
+
+
+def main():
+    upload_prepared_data()
 
 
 if __name__ == '__main__':
-    upload_prepared_data()
+    main()
     print('Done.')

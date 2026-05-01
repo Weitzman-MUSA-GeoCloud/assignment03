@@ -1,45 +1,167 @@
--- Part 4: Create BigQuery external tables
---
--- Create these tables in a dataset named `air_quality`.
--- Use wildcard URIs for the hourly data tables so a single table
--- spans all 31 days of files.
---
--- After creating the tables, verify they work by running:
---     SELECT count(*) FROM air_quality.<table_name>;
+-- Part 4: BigQuery external tables.
 
 
--- Hourly Observations — CSV
--- TODO: Create external table `hourly_observations_csv`
--- pointing to gs://<your-bucket>/air_quality/hourly/*.csv
+-- Dataset
+
+CREATE SCHEMA IF NOT EXISTS `musa5090-assignment3.air_quality`
+OPTIONS (
+  location = 'US'
+);
 
 
--- Hourly Observations — JSON-L
--- TODO: Create external table `hourly_observations_jsonl`
--- pointing to gs://<your-bucket>/air_quality/hourly/*.jsonl
+-- Hourly observations
+
+CREATE OR REPLACE EXTERNAL TABLE `musa5090-assignment3.air_quality.hourly_observations_csv` (
+  valid_date STRING,
+  valid_time STRING,
+  aqsid STRING,
+  site_name STRING,
+  gmt_offset STRING,
+  parameter_name STRING,
+  reporting_units STRING,
+  value STRING,
+  data_source STRING
+)
+OPTIONS (
+  format = 'CSV',
+  uris = ['gs://musa5090-s26-sereinx11-data/air_quality/hourly/*.csv'],
+  skip_leading_rows = 1
+);
+
+CREATE OR REPLACE EXTERNAL TABLE `musa5090-assignment3.air_quality.hourly_observations_jsonl` (
+  valid_date STRING,
+  valid_time STRING,
+  aqsid STRING,
+  site_name STRING,
+  gmt_offset STRING,
+  parameter_name STRING,
+  reporting_units STRING,
+  value STRING,
+  data_source STRING
+)
+OPTIONS (
+  format = 'NEWLINE_DELIMITED_JSON',
+  uris = ['gs://musa5090-s26-sereinx11-data/air_quality/hourly/*.jsonl']
+);
+
+CREATE OR REPLACE EXTERNAL TABLE `musa5090-assignment3.air_quality.hourly_observations_parquet`
+OPTIONS (
+  format = 'PARQUET',
+  uris = ['gs://musa5090-s26-sereinx11-data/air_quality/hourly/*.parquet']
+);
 
 
--- Hourly Observations — Parquet
--- TODO: Create external table `hourly_observations_parquet`
--- pointing to gs://<your-bucket>/air_quality/hourly/*.parquet
+-- Site locations
+
+CREATE OR REPLACE EXTERNAL TABLE `musa5090-assignment3.air_quality.site_locations_csv` (
+  StationID STRING,
+  AQSID STRING,
+  FullAQSID STRING,
+  Parameter STRING,
+  MonitorType STRING,
+  SiteCode STRING,
+  SiteName STRING,
+  Status STRING,
+  AgencyID STRING,
+  AgencyName STRING,
+  EPARegion STRING,
+  Latitude STRING,
+  Longitude STRING,
+  Elevation STRING,
+  GMTOffset STRING,
+  CountryFIPS STRING,
+  CBSA_ID STRING,
+  CBSA_Name STRING,
+  StateAQSCode STRING,
+  StateAbbreviation STRING,
+  CountyAQSCode STRING,
+  CountyName STRING
+)
+OPTIONS (
+  format = 'CSV',
+  uris = ['gs://musa5090-s26-sereinx11-data/air_quality/sites/site_locations.csv'],
+  skip_leading_rows = 1
+);
+
+CREATE OR REPLACE EXTERNAL TABLE `musa5090-assignment3.air_quality.site_locations_jsonl` (
+  StationID STRING,
+  AQSID STRING,
+  FullAQSID STRING,
+  Parameter STRING,
+  MonitorType STRING,
+  SiteCode STRING,
+  SiteName STRING,
+  Status STRING,
+  AgencyID STRING,
+  AgencyName STRING,
+  EPARegion STRING,
+  Latitude STRING,
+  Longitude STRING,
+  Elevation STRING,
+  GMTOffset STRING,
+  CountryFIPS STRING,
+  CBSA_ID STRING,
+  CBSA_Name STRING,
+  StateAQSCode STRING,
+  StateAbbreviation STRING,
+  CountyAQSCode STRING,
+  CountyName STRING
+)
+OPTIONS (
+  format = 'NEWLINE_DELIMITED_JSON',
+  uris = ['gs://musa5090-s26-sereinx11-data/air_quality/sites/site_locations.jsonl']
+);
+
+CREATE OR REPLACE EXTERNAL TABLE `musa5090-assignment3.air_quality.site_locations_geoparquet`
+OPTIONS (
+  format = 'PARQUET',
+  uris = ['gs://musa5090-s26-sereinx11-data/air_quality/sites/site_locations.geoparquet']
+);
 
 
--- Site Locations — CSV
--- TODO: Create external table `site_locations_csv`
--- pointing to gs://<your-bucket>/air_quality/sites/site_locations.csv
+-- Verification: row counts
+
+SELECT
+  'hourly_observations_csv' AS table_name,
+  COUNT(*) AS row_count
+FROM `musa5090-assignment3.air_quality.hourly_observations_csv`
+UNION ALL
+SELECT
+  'hourly_observations_jsonl' AS table_name,
+  COUNT(*) AS row_count
+FROM `musa5090-assignment3.air_quality.hourly_observations_jsonl`
+UNION ALL
+SELECT
+  'hourly_observations_parquet' AS table_name,
+  COUNT(*) AS row_count
+FROM `musa5090-assignment3.air_quality.hourly_observations_parquet`;
+
+SELECT
+  'site_locations_csv' AS table_name,
+  COUNT(*) AS row_count
+FROM `musa5090-assignment3.air_quality.site_locations_csv`
+UNION ALL
+SELECT
+  'site_locations_jsonl' AS table_name,
+  COUNT(*) AS row_count
+FROM `musa5090-assignment3.air_quality.site_locations_jsonl`
+UNION ALL
+SELECT
+  'site_locations_geoparquet' AS table_name,
+  COUNT(*) AS row_count
+FROM `musa5090-assignment3.air_quality.site_locations_geoparquet`;
 
 
--- Site Locations — JSON-L
--- TODO: Create external table `site_locations_jsonl`
--- pointing to gs://<your-bucket>/air_quality/sites/site_locations.jsonl
+-- Example join: average PM2.5 value by state
 
-
--- Site Locations — GeoParquet
--- TODO: Create external table `site_locations_geoparquet`
--- pointing to gs://<your-bucket>/air_quality/sites/site_locations.geoparquet
-
-
--- Cross-table join query
--- Write a query that joins hourly observations with site locations
--- to get latitude/longitude for each observation. For example,
--- find the average PM2.5 value by state for a single day.
-
+SELECT
+  s.StateAbbreviation AS state,
+  h.parameter_name,
+  COUNT(*) AS observation_count,
+  AVG(SAFE_CAST(h.value AS FLOAT64)) AS average_value
+FROM `musa5090-assignment3.air_quality.hourly_observations_parquet` AS h
+JOIN `musa5090-assignment3.air_quality.site_locations_geoparquet` AS s
+  ON LPAD(CAST(h.aqsid AS STRING), 9, '0') = LPAD(CAST(s.AQSID AS STRING), 9, '0')
+WHERE h.parameter_name = 'PM2.5'
+GROUP BY state, h.parameter_name
+ORDER BY average_value DESC;
