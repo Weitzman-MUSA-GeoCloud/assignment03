@@ -1,2 +1,18 @@
+# data
 data/*
 !data/.gitkeep
+
+# uv environment
+.venv/
+.python-version
+pyproject.toml
+uv.lock
+
+# testing files
+ass03_testing.ipynb
+
+# service account credentials
+keys/*
+
+# environment variables
+.env
