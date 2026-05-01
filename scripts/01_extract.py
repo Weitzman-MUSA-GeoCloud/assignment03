@@ -13,7 +13,7 @@
 """
 
 import pathlib
-
+import urllib.request
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
@@ -26,9 +26,38 @@ def download_data_for_date(date_str):
     saving them into data/raw/YYYY-MM-DD/.
 
     Args:
-        date_str: Date string in 'YYYY-MM-DD' format. For example, '2024-07-01'.
+        date_str: Date string in 'YYYY-MM-DD' format.
+        For example, '2024-07-01'.
     """
-    raise NotImplementedError("Implement this function to download AirNow data files.")
+    date = date_str.replace("-", "")
+    year = date_str.split("-")[0]
+
+    hours = [f"{h:02d}" for h in range(24)]
+
+    url_base = (
+        "https://s3-us-west-1.amazonaws.com/files.airnowtech.org/airnow"
+    )
+
+    output_dir = DATA_DIR / "raw" / date_str
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    for hour in hours:
+        url_dat = f"{url_base}/{year}/{date}/HourlyData_{date}{hour}.dat"
+        file_dat = output_dir / f"HourlyData_{date}{hour}.dat"
+        try:
+            urllib.request.urlretrieve(url_dat, file_dat)
+        except Exception as e:
+            print(f"Failed {url_dat}: {e}")
+
+    url_ml = f"{url_base}/{year}/{date}/Monitoring_Site_Locations_V2.dat"
+    file_ml = output_dir / "Monitoring_Site_Locations_V2.dat"
+
+    try:
+        urllib.request.urlretrieve(url_ml, file_ml)
+    except Exception as e:
+        print(f"Failed {url_ml}: {e}")
+
+    print("Download completed:", date_str)
 
 
 if __name__ == '__main__':

@@ -23,4 +23,3 @@
 -- TODO: Create external table `hourly_with_sites_geoparquet`
 -- pointing to gs://<your-bucket>/air_quality/hourly_with_sites/geoparquet/*
 -- with hive partitioning options
-
