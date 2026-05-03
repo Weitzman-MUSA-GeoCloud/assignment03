@@ -14,32 +14,38 @@
 """
 
 import pathlib
-
+from google.cloud import storage
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
-# TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'musa5090-s26-goyal-data'
+PROJECT_ID = 'musa-cloudcomputing-spring2026'
+PREPARED_DIR = DATA_DIR / 'prepared'
 
 
 def upload_prepared_data():
-    """Upload all prepared data files to GCS.
+    client = storage.Client(project=PROJECT_ID)
 
-    Uploads the contents of data/prepared/ to the GCS bucket,
-    preserving the folder structure under a prefix of 'air_quality/'.
+    # Create bucket if it doesn't exist
+    try:
+        bucket = client.get_bucket(BUCKET_NAME)
+        print(f'Using existing bucket: {BUCKET_NAME}')
+    except Exception:
+        bucket = client.create_bucket(BUCKET_NAME, location='US')
+        print(f'Created bucket: {BUCKET_NAME}')
 
-    Expected GCS structure:
-        gs://<bucket>/air_quality/hourly/2024-07-01.csv
-        gs://<bucket>/air_quality/hourly/2024-07-01.jsonl
-        gs://<bucket>/air_quality/hourly/2024-07-01.parquet
-        ...
-        gs://<bucket>/air_quality/sites/site_locations.csv
-        gs://<bucket>/air_quality/sites/site_locations.jsonl
-        gs://<bucket>/air_quality/sites/site_locations.geoparquet
-    """
-    raise NotImplementedError("Implement this function to upload files to GCS.")
+    # Upload all files under data/prepared/
+    for local_path in sorted(PREPARED_DIR.rglob('*')):
+        if not local_path.is_file():
+            continue
+        relative = local_path.relative_to(PREPARED_DIR)
+        blob_name = f'air_quality/{relative.as_posix()}'
+        blob = bucket.blob(blob_name)
+        blob.upload_from_filename(str(local_path))
+        print(f'  Uploaded {blob_name}')
 
 
 if __name__ == '__main__':
     upload_prepared_data()
     print('Done.')
+'@ | Set-Content scripts/03_upload_to_gcs.py -Encoding UTF8
