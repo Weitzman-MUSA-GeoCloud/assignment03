@@ -14,6 +14,7 @@
 
 import path from 'path';
 import { fileURLToPath } from 'url';
+import parquet from 'parquetjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,7 +45,37 @@ const HOURLY_COLUMNS = [
  * @param {string} dateStr - Date string in 'YYYY-MM-DD' format.
  */
 async function prepareHourlyCsv(dateStr) {
-  throw new Error('Implement this function.');
+  const dateCompact = dateStr.replace(/-/g, '');
+  const allLines = [];
+
+  for (let hour = 0; hour < 24; hour++) {
+    const hourStr = String(hour).padStart(2, '0');
+    const filename = `HourlyData_${dateCompact}${hourStr}.dat`;
+    const filePath = path.join(DATA_DIR, 'raw', dateStr, filename);
+
+    const content = fs.readFileSync(filePath, 'utf-8');
+    const lines = content.split('\n').filter(line => line.trim() !== '');
+    allLines.push(...lines);
+  }
+
+  const rows = allLines.map(line => {
+    const values = line.split('|');
+    const row = {};
+    HOURLY_COLUMNS.forEach((col, i) => {
+      row[col] = values[i];
+    });
+    return row;
+  });
+
+  const outputDir = path.join(DATA_DIR, 'prepared', 'hourly');
+  fs.mkdirSync(outputDir, { recursive: true });
+
+  const outputPath = path.join(outputDir, `${dateStr}.csv`);
+  const header = HOURLY_COLUMNS.join(',');
+  const csvRows = rows.map(row =>
+    HOURLY_COLUMNS.map(col => row[col]).join(',')
+  );
+  fs.writeFileSync(outputPath, [header, ...csvRows].join('\n'));
 }
 
 /**
@@ -57,7 +88,34 @@ async function prepareHourlyCsv(dateStr) {
  * @param {string} dateStr - Date string in 'YYYY-MM-DD' format.
  */
 async function prepareHourlyJsonl(dateStr) {
-  throw new Error('Implement this function.');
+  const dateCompact = dateStr.replace(/-/g, '');
+  const allLines = [];
+
+  for (let hour = 0; hour < 24; hour++) {
+    const hourStr = String(hour).padStart(2, '0');
+    const filename = `HourlyData_${dateCompact}${hourStr}.dat`;
+    const filePath = path.join(DATA_DIR, 'raw', dateStr, filename);
+
+    const content = fs.readFileSync(filePath, 'utf-8');
+    const lines = content.split('\n').filter(line => line.trim() !== '');
+    allLines.push(...lines);
+  }
+
+  const rows = allLines.map(line => {
+    const values = line.split('|');
+    const row = {};
+    HOURLY_COLUMNS.forEach((col, i) => {
+      row[col] = values[i];
+    });
+    return row;
+  });
+
+  const outputDir = path.join(DATA_DIR, 'prepared', 'hourly');
+  fs.mkdirSync(outputDir, { recursive: true });
+
+  const outputPath = path.join(outputDir, `${dateStr}.jsonl`);
+  const jsonlRows = rows.map(row => JSON.stringify(row));
+  fs.writeFileSync(outputPath, jsonlRows.join('\n'));
 }
 
 /**
@@ -69,7 +127,50 @@ async function prepareHourlyJsonl(dateStr) {
  * @param {string} dateStr - Date string in 'YYYY-MM-DD' format.
  */
 async function prepareHourlyParquet(dateStr) {
-  throw new Error('Implement this function.');
+  async function prepareHourlyParquet(dateStr) {
+  const dateCompact = dateStr.replace(/-/g, '');
+  const allLines = [];
+
+  for (let hour = 0; hour < 24; hour++) {
+    const hourStr = String(hour).padStart(2, '0');
+    const filename = `HourlyData_${dateCompact}${hourStr}.dat`;
+    const filePath = path.join(DATA_DIR, 'raw', dateStr, filename);
+    const content = fs.readFileSync(filePath, 'utf-8');
+    const lines = content.split('\n').filter(line => line.trim() !== '');
+    allLines.push(...lines);
+  }
+
+  const rows = allLines.map(line => {
+    const values = line.split('|');
+    const row = {};
+    HOURLY_COLUMNS.forEach((col, i) => {
+      row[col] = values[i];
+    });
+    return row;
+  });
+
+  const outputDir = path.join(DATA_DIR, 'prepared', 'hourly');
+  fs.mkdirSync(outputDir, { recursive: true });
+
+  const schema = new parquet.ParquetSchema({
+    valid_date:      { type: 'UTF8' },
+    valid_time:      { type: 'UTF8' },
+    aqsid:           { type: 'UTF8' },
+    site_name:       { type: 'UTF8' },
+    gmt_offset:      { type: 'UTF8' },
+    parameter_name:  { type: 'UTF8' },
+    reporting_units: { type: 'UTF8' },
+    value:           { type: 'UTF8' },
+    data_source:     { type: 'UTF8' },
+  });
+
+  const outputPath = path.join(outputDir, `${dateStr}.parquet`);
+  const writer = await parquet.ParquetWriter.openFile(schema, outputPath);
+  for (const row of rows) {
+    await writer.appendRow(row);
+  }
+  await writer.close();
+}
 }
 
 
