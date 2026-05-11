@@ -15,11 +15,13 @@
 
 import pathlib
 
+from google.cloud import storage
+
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
 
 # TODO: Update this to your bucket name
-BUCKET_NAME = 'musa5090-s26-yourname-data'
+BUCKET_NAME = 'musa5090-s26-lingxuangao-data'
 
 
 def upload_prepared_data():
@@ -37,7 +39,30 @@ def upload_prepared_data():
         gs://<bucket>/air_quality/sites/site_locations.jsonl
         gs://<bucket>/air_quality/sites/site_locations.geoparquet
     """
-    raise NotImplementedError("Implement this function to upload files to GCS.")
+    client = storage.Client()
+    bucket = client.bucket(BUCKET_NAME)
+
+    prepared_dir = DATA_DIR / 'prepared'
+
+    # Upload hourly files
+    hourly_dir = prepared_dir / 'hourly'
+    for filepath in sorted(hourly_dir.glob('*')):
+        if not filepath.is_file():
+            continue
+        blob_name = f'air_quality/hourly/{filepath.name}'
+        blob = bucket.blob(blob_name)
+        blob.upload_from_filename(filepath)
+        print(f'Uploaded gs://{BUCKET_NAME}/{blob_name}')
+
+    # Upload site location files
+    sites_dir = prepared_dir / 'sites'
+    for filepath in sorted(sites_dir.glob('*')):
+        if not filepath.is_file():
+            continue
+        blob_name = f'air_quality/sites/{filepath.name}'
+        blob = bucket.blob(blob_name)
+        blob.upload_from_filename(filepath)
+        print(f'Uploaded gs://{BUCKET_NAME}/{blob_name}')
 
 
 if __name__ == '__main__':

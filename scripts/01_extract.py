@@ -13,9 +13,11 @@
 """
 
 import pathlib
+import urllib.request
 
 
 DATA_DIR = pathlib.Path(__file__).parent.parent / 'data'
+BASE_URL = 'https://s3-us-west-1.amazonaws.com/files.airnowtech.org/airnow'
 
 
 def download_data_for_date(date_str):
@@ -28,7 +30,29 @@ def download_data_for_date(date_str):
     Args:
         date_str: Date string in 'YYYY-MM-DD' format. For example, '2024-07-01'.
     """
-    raise NotImplementedError("Implement this function to download AirNow data files.")
+    import datetime
+    date = datetime.date.fromisoformat(date_str)
+    year = date.strftime('%Y')
+    date_compact = date.strftime('%Y%m%d')
+
+    output_dir = DATA_DIR / 'raw' / date_str
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Download 24 hourly observation files (hours 00–23)
+    for hour in range(24):
+        filename = f'HourlyData_{date_compact}{hour:02d}.dat'
+        dest = output_dir / filename
+        if dest.exists():
+            continue
+        url = f'{BASE_URL}/{year}/{date_compact}/{filename}'
+        urllib.request.urlretrieve(url, dest)
+
+    # Download the monitoring site locations file
+    filename = 'Monitoring_Site_Locations_V2.dat'
+    dest = output_dir / filename
+    if not dest.exists():
+        url = f'{BASE_URL}/{year}/{date_compact}/{filename}'
+        urllib.request.urlretrieve(url, dest)
 
 
 if __name__ == '__main__':
